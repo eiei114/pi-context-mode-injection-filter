@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.14] - Unreleased
+
+### Fixed
+
+- Strip the routing anchor in place for non-`user` roles so an anchored `assistant` or `system` message keeps its original index; only `user`-role anchored messages are still relocated before the conversation, and a message emptied by stripping is dropped on every role.
+
 ## [0.1.13] - Unreleased
 
 ### Changed

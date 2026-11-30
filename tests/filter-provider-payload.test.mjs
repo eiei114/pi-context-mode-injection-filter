@@ -220,6 +220,42 @@ test("keeps leading system messages first when retaining active memory", () => {
   ]);
 });
 
+test("strips an anchored assistant message in place without reordering the conversation", () => {
+  const system = { role: "system", content: "sys" };
+  const request = { role: "user", content: "real request" };
+  const assistant = { role: "assistant", content: `notes\n\n${ROUTING_ANCHOR}` };
+  const next = { role: "user", content: "next request" };
+  const messages = [system, request, assistant, next];
+
+  assert.deepEqual(filterMessageList(messages), [
+    system,
+    request,
+    { role: "assistant", content: "notes\n\n" },
+    next,
+  ]);
+});
+
+test("strips an anchored system message in place and keeps leading order", () => {
+  const system = { role: "system", content: `You are helpful.\n${ROUTING_ANCHOR}` };
+  const request = { role: "user", content: "real request" };
+  const messages = [system, request];
+
+  assert.deepEqual(filterMessageList(messages), [
+    { role: "system", content: "You are helpful.\n" },
+    request,
+  ]);
+});
+
+test("drops an anchored non-user message whose content becomes empty instead of relocating it", () => {
+  const messages = [
+    { role: "user", content: "real request" },
+    { role: "assistant", content: ROUTING_ANCHOR },
+    { role: "system", content: [{ type: "text", text: ROUTING_ANCHOR }] },
+  ];
+
+  assert.deepEqual(filterMessageList(messages), [messages[0]]);
+});
+
 test("filters both messages and input arrays in provider payloads", () => {
   const payload = {
     model: "example",
