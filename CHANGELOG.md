@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.13] - Unreleased
+
+### Changed
+
+- Pin development and smoke verification to Pi SDK 1.6.0 while preserving the published wildcard peer range.
+
 ## [0.1.12] - Unreleased
 
 ### Fixed
