@@ -19,10 +19,12 @@
 serialized provider payload immediately before each model request.
 
 When context-mode appends its known synthetic routing message after the real
-prompt, this extension removes the routing anchor. If that synthetic message also
-contains active-memory content, the extension keeps it after the consecutive
-leading `system` messages and before the rest of the original messages. If no
-original `system` message leads the array, the retained memory goes at the start.
+prompt, this extension removes the routing anchor. Only a `user`-role message is
+relocated: if that synthetic message also contains active-memory content, the
+extension keeps it after the consecutive leading `system` messages and before the
+rest of the original messages. If no original `system` message leads the array,
+the retained memory goes at the start. An anchored `assistant` or `system` message
+is stripped in place and keeps its index, so a cleaned turn cannot be reordered.
 
 For example, `[routing guidance]` stands in for the exact routing anchor:
 
@@ -41,7 +43,11 @@ user: [routing guidance]           | user: Which one is my favorite?
 - Processes `messages` and `input` arrays independently when present; it never
   merges them.
 - Removes the exact context-mode routing anchor recursively.
-- Keeps non-empty active-memory content from the synthetic message.
+- Keeps non-empty active-memory content from the synthetic message and moves it
+  before the conversation, which only applies to `user`-role messages.
+- Strips an anchored `assistant` or `system` message in place, preserving its
+  position in the conversation.
+- Drops a message whose content becomes empty after stripping, on every role.
 - Adds no runtime dependencies and performs no file or network I/O.
 
 ## Install
@@ -77,7 +83,10 @@ sanitizer. It recognizes the exact context-mode routing anchor exported in
 `lib/filter-provider-payload.ts`. If context-mode changes that text, this package
 may need a matching update. Any message containing that full anchor is treated
 as synthetic, so do not use this package when preserving a verbatim copy of the
-anchor in model input is required.
+anchor in model input is required. A real `user` message that quotes the anchor
+mid-text is therefore still treated as the synthetic message and relocated before
+the conversation; only the exact-anchor match is used, so this limitation is
+unchanged.
 
 ## Package contents
 
