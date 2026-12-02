@@ -6,8 +6,16 @@ export const ROUTING_ANCHOR =
 
 type JsonObject = Record<string, unknown>;
 
+// Pi serializes the system prompt as `system`, or as `developer` for
+// OpenAI-family reasoning models that support the developer role.
+const INSTRUCTION_ROLES = new Set(["system", "developer"]);
+
 function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isInstructionRole(role: unknown): boolean {
+  return typeof role === "string" && INSTRUCTION_ROLES.has(role);
 }
 
 function hasRoutingAnchor(value: unknown): boolean {
@@ -85,10 +93,11 @@ export function filterMessageList(messages: unknown[]): unknown[] {
   }
 
   // Keep any active-memory payload from the synthetic user message, but move it
-  // after any leading system messages (the system prompt stays first) and
-  // before the conversation so it cannot supersede the newest user request.
+  // after any leading instruction messages (the system prompt stays first, in
+  // whichever instruction role Pi serialized it) and before the conversation so
+  // it cannot supersede the newest user request.
   const firstConversationIndex = original.findIndex(
-    (message) => !isObject(message) || message.role !== "system",
+    (message) => !isObject(message) || !isInstructionRole(message.role),
   );
   const insertAt =
     firstConversationIndex === -1 ? original.length : firstConversationIndex;

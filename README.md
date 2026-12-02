@@ -21,9 +21,11 @@ serialized provider payload immediately before each model request.
 When context-mode appends its known synthetic routing message after the real
 prompt, this extension removes the routing anchor. Only a `user`-role message is
 relocated: if that synthetic message also contains active-memory content, the
-extension keeps it after the consecutive leading `system` messages and before the
-rest of the original messages. If no original `system` message leads the array,
-the retained memory goes at the start. An anchored `assistant` or `system` message
+extension keeps it after the consecutive leading instruction messages and before
+the rest of the original messages. Instruction messages are the ones Pi
+serializes the system prompt with: `system`, or `developer` for OpenAI-family
+reasoning models. If no original instruction message leads the array, the
+retained memory goes at the start. An anchored `assistant` or `system` message
 is stripped in place and keeps its index, so a cleaned turn cannot be reordered.
 
 For example, `[routing guidance]` stands in for the exact routing anchor:
@@ -44,7 +46,8 @@ user: [routing guidance]           | user: Which one is my favorite?
   merges them.
 - Removes the exact context-mode routing anchor recursively.
 - Keeps non-empty active-memory content from the synthetic message and moves it
-  before the conversation, which only applies to `user`-role messages.
+  after the leading instruction messages (`system` or `developer`) and before the
+  conversation, which only applies to `user`-role messages.
 - Strips an anchored `assistant` or `system` message in place, preserving its
   position in the conversation.
 - Drops a message whose content becomes empty after stripping, on every role.
