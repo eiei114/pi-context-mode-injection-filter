@@ -220,6 +220,126 @@ test("keeps leading system messages first when retaining active memory", () => {
   ]);
 });
 
+test("keeps a leading developer instruction message first when retaining active memory", () => {
+  const messages = [
+    { role: "developer", content: "You are a helpful agent." },
+    { role: "user", content: "real request" },
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `${ROUTING_ANCHOR}\n\nActive memory: prefer focused searches.`,
+        },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    { role: "developer", content: "You are a helpful agent." },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Active memory: prefer focused searches." },
+      ],
+    },
+    { role: "user", content: "real request" },
+  ]);
+  assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
+});
+
+test("keeps a leading system and developer block first when retaining active memory", () => {
+  const messages = [
+    { role: "system", content: "You are a helpful agent." },
+    { role: "developer", content: "Reason step by step." },
+    { role: "user", content: "real request" },
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `${ROUTING_ANCHOR}\n\nActive memory: prefer focused searches.`,
+        },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    { role: "system", content: "You are a helpful agent." },
+    { role: "developer", content: "Reason step by step." },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Active memory: prefer focused searches." },
+      ],
+    },
+    { role: "user", content: "real request" },
+  ]);
+  assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
+});
+
+test("appends retained active memory after a developer-only payload", () => {
+  const messages = [
+    { role: "developer", content: "You are a helpful agent." },
+    { role: "developer", content: "Reason step by step." },
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `${ROUTING_ANCHOR}\n\nActive memory: prefer focused searches.`,
+        },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    { role: "developer", content: "You are a helpful agent." },
+    { role: "developer", content: "Reason step by step." },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Active memory: prefer focused searches." },
+      ],
+    },
+  ]);
+  assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
+});
+
+test("still moves retained active memory first when no instruction message leads the payload", () => {
+  const messages = [
+    { role: "user", content: "real request" },
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `${ROUTING_ANCHOR}\n\nActive memory: prefer focused searches.`,
+        },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Active memory: prefer focused searches." },
+      ],
+    },
+    { role: "user", content: "real request" },
+  ]);
+  assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
+});
+
 test("strips an anchored assistant message in place without reordering the conversation", () => {
   const system = { role: "system", content: "sys" };
   const request = { role: "user", content: "real request" };
