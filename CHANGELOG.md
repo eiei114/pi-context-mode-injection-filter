@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.16] - Unreleased
+
+### Changed
+
+- Pin development and smoke verification to Pi SDK 1.6.1 while preserving the published wildcard peer range.
+
+## [0.1.15] - Unreleased
+
+### Fixed
+
+- Keep retained active memory after leading instruction messages in any role Pi serializes the system prompt with (`system` or `developer`), so a developer-role instruction block is no longer preceded by the synthetic memory message.
+
 ## [0.1.14] - Unreleased
 
 ### Fixed
