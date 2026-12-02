@@ -6,8 +6,16 @@ export const ROUTING_ANCHOR =
 
 type JsonObject = Record<string, unknown>;
 
+// Pi serializes the system prompt as `system`, or as `developer` for
+// OpenAI-family reasoning models that support the developer role.
+const INSTRUCTION_ROLES = new Set(["system", "developer"]);
+
 function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isInstructionRole(role: unknown): boolean {
+  return typeof role === "string" && INSTRUCTION_ROLES.has(role);
 }
 
 function hasRoutingAnchor(value: unknown): boolean {
@@ -66,21 +74,30 @@ export function filterMessageList(messages: unknown[]): unknown[] {
     }
 
     const cleaned = stripRoutingAnchor(message);
-    if (
+    const retained =
       isObject(cleaned) &&
       (hasContent(cleaned.content) ||
-        (Array.isArray(cleaned.content) && cleaned.content.length > 0))
-    ) {
-      injected.push(cleaned);
-    }
+        (Array.isArray(cleaned.content) && cleaned.content.length > 0));
+
+    // A message whose content becomes empty after stripping is dropped on
+    // every role.
+    if (!retained) continue;
+
+    // context-mode appends its synthetic routing message as a user message at
+    // the end of the payload, so only user-role messages need the
+    // move-before-the-conversation treatment. Any other role is stripped in
+    // place and keeps its index, so a cleaned assistant turn cannot jump ahead
+    // of the prompts it answered.
+    if (isObject(cleaned) && cleaned.role === "user") injected.push(cleaned);
+    else original.push(cleaned);
   }
 
-  // context-mode appends its synthetic user message after the real prompt.
-  // Keep any active-memory payload, but move it after any leading system
-  // messages (the system prompt stays first) and before the conversation so it
-  // cannot supersede the newest user request.
+  // Keep any active-memory payload from the synthetic user message, but move it
+  // after any leading instruction messages (the system prompt stays first, in
+  // whichever instruction role Pi serialized it) and before the conversation so
+  // it cannot supersede the newest user request.
   const firstConversationIndex = original.findIndex(
-    (message) => !isObject(message) || message.role !== "system",
+    (message) => !isObject(message) || !isInstructionRole(message.role),
   );
   const insertAt =
     firstConversationIndex === -1 ? original.length : firstConversationIndex;
