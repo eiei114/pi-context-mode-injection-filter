@@ -235,6 +235,52 @@ test("strips an anchored assistant message in place without reordering the conve
   ]);
 });
 
+test("relocates a real user message that quotes the anchor mid-text and keeps the surrounding text", () => {
+  const system = { role: "system", content: "You are a helpful agent." };
+  const earlier = { role: "user", content: "earlier request" };
+  const quoting = {
+    role: "user",
+    content: `Please keep this. ${ROUTING_ANCHOR} And this.`,
+  };
+  const messages = [system, earlier, quoting];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    system,
+    { role: "user", content: "Please keep this.  And this." },
+    earlier,
+  ]);
+  assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
+});
+
+test("strips a mid-text anchor from an assistant message in place and keeps both fragments", () => {
+  const system = { role: "system", content: "sys" };
+  const request = { role: "user", content: "real request" };
+  const assistant = {
+    role: "assistant",
+    content: `Before. ${ROUTING_ANCHOR} After.`,
+  };
+  const next = { role: "user", content: "next request" };
+  const messages = [system, request, assistant, next];
+
+  assert.deepEqual(filterMessageList(messages), [
+    system,
+    request,
+    { role: "assistant", content: "Before.  After." },
+    next,
+  ]);
+});
+
+test("drops a user message whose only text is the anchor surrounded by whitespace", () => {
+  const messages = [
+    { role: "user", content: "real request" },
+    { role: "user", content: `  ${ROUTING_ANCHOR}  ` },
+  ];
+
+  assert.deepEqual(filterMessageList(messages), [messages[0]]);
+});
+
 test("strips an anchored system message in place and keeps leading order", () => {
   const system = { role: "system", content: `You are helpful.\n${ROUTING_ANCHOR}` };
   const request = { role: "user", content: "real request" };
