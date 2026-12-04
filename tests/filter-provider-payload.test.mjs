@@ -114,6 +114,36 @@ test("drops a message when stripping empties its entire content array", () => {
   assert.deepEqual(filterMessageList(messages), [messages[0]]);
 });
 
+test("drops a synthetic message whose only remaining part is whitespace", () => {
+  const messages = [
+    { role: "user", content: "real request" },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: ROUTING_ANCHOR },
+        { type: "text", text: "  \n  " },
+      ],
+    },
+  ];
+
+  assert.deepEqual(filterMessageList(messages), [messages[0]]);
+});
+
+test("drops a synthetic message whose only remaining part is an empty string", () => {
+  const messages = [
+    { role: "user", content: "real request" },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: ROUTING_ANCHOR },
+        { type: "text", text: "" },
+      ],
+    },
+  ];
+
+  assert.deepEqual(filterMessageList(messages), [messages[0]]);
+});
+
 test("retains active memory and moves it before the conversation", () => {
   const messages = [
     { role: "user", content: "real request" },
