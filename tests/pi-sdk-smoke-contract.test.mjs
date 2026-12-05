@@ -9,6 +9,7 @@ import {
   SDK_VERSIONS,
   VERIFICATION_CONTRACT,
 } from "../scripts/pi-sdk-smoke-contract.mjs";
+import { ROUTING_ANCHOR as LIB_ROUTING_ANCHOR } from "../lib/filter-provider-payload.ts";
 
 const request = (text, anchorPresent = false) => ({
   model: "pi-context-mode-smoke",
@@ -32,6 +33,33 @@ test("behavior contract and bounded probe settings are frozen", () => {
   });
   assert.ok(PROBE_TIMEOUT_MS <= 15_000);
   assert.deepEqual(parseJsonLines(`not-json\r\n${JSON.stringify(successMessage)}\n`), [successMessage]);
+});
+
+test("smoke contract routing anchor stays byte-identical to the shipped filter anchor", () => {
+  for (const [source, anchor] of [
+    ["lib/filter-provider-payload.ts", LIB_ROUTING_ANCHOR],
+    ["scripts/pi-sdk-smoke-contract.mjs", ROUTING_ANCHOR],
+  ]) {
+    assert.ok(anchor.length > 0, `${source} ROUTING_ANCHOR must be non-empty`);
+    assert.equal(
+      anchor,
+      anchor.trim(),
+      `${source} ROUTING_ANCHOR must not have leading or trailing whitespace`,
+    );
+  }
+  if (LIB_ROUTING_ANCHOR !== ROUTING_ANCHOR) {
+    let index = 0;
+    const sharedLength = Math.min(LIB_ROUTING_ANCHOR.length, ROUTING_ANCHOR.length);
+    while (index < sharedLength && LIB_ROUTING_ANCHOR[index] === ROUTING_ANCHOR[index]) index += 1;
+    const around = (anchor) =>
+      JSON.stringify(anchor.slice(Math.max(0, index - 20), index + 20));
+    assert.fail(
+      `ROUTING_ANCHOR copies drifted at index ${index} ` +
+        `(lib length ${LIB_ROUTING_ANCHOR.length}, contract length ${ROUTING_ANCHOR.length}): ` +
+        `lib/filter-provider-payload.ts has ${around(LIB_ROUTING_ANCHOR)}, ` +
+        `scripts/pi-sdk-smoke-contract.mjs has ${around(ROUTING_ANCHOR)}`,
+    );
+  }
 });
 
 test("extension registration requires an actual filtered provider request", () => {
