@@ -63,6 +63,13 @@ function hasContent(value: unknown): boolean {
   return false;
 }
 
+// A non-text part (an image, or any part whose own payload the stripper did
+// not remove) still gives the model something to read, so it keeps the
+// message on its own even when no text part has content.
+function isNonTextPart(part: unknown): boolean {
+  return isObject(part) && part.type !== "text" && typeof part.text !== "string";
+}
+
 export function filterMessageList(messages: unknown[]): unknown[] {
   const injected: unknown[] = [];
   const original: unknown[] = [];
@@ -77,10 +84,11 @@ export function filterMessageList(messages: unknown[]): unknown[] {
     const retained =
       isObject(cleaned) &&
       (hasContent(cleaned.content) ||
-        (Array.isArray(cleaned.content) && cleaned.content.length > 0));
+        (Array.isArray(cleaned.content) && cleaned.content.some(isNonTextPart)));
 
-    // A message whose content becomes empty after stripping is dropped on
-    // every role.
+    // A message whose content becomes empty after stripping, or whose only
+    // remaining parts are text parts with empty or whitespace-only text, is
+    // dropped on every role.
     if (!retained) continue;
 
     // context-mode appends its synthetic routing message as a user message at

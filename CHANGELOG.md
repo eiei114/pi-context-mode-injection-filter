@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.18] - Unreleased
+
+### Fixed
+
+- Drop a synthetic message whose retained content parts are all empty or whitespace-only text instead of relocating it before the conversation; a surviving non-text part such as an image still keeps the message.
+
 ## [0.1.17] - Unreleased
 
 ### Changed

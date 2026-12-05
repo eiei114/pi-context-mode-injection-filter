@@ -50,7 +50,9 @@ user: [routing guidance]           | user: Which one is my favorite?
   conversation, which only applies to `user`-role messages.
 - Strips an anchored `assistant` or `system` message in place, preserving its
   position in the conversation.
-- Drops a message whose content becomes empty after stripping, on every role.
+- Drops a message left with nothing readable after stripping, on every role:
+  an emptied content array, or only text parts whose text is empty or
+  whitespace. A surviving non-text part, such as an image, keeps the message.
 - Adds no runtime dependencies and performs no file or network I/O.
 
 ## Install
