@@ -431,6 +431,69 @@ test("drops a user message whose only text is the anchor surrounded by whitespac
   assert.deepEqual(filterMessageList(messages), [messages[0]]);
 });
 
+test("relocates a plain-string user message that quotes the anchor mid-text after the leading instruction", () => {
+  const developer = { role: "developer", content: "You are a helpful agent." };
+  const earlier = { role: "user", content: "earlier request" };
+  const quoting = {
+    role: "user",
+    content: `Please keep this. ${ROUTING_ANCHOR} And this.`,
+  };
+  const messages = [developer, earlier, quoting];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    developer,
+    { role: "user", content: "Please keep this.  And this." },
+    earlier,
+  ]);
+  assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
+});
+
+test("drops a plain-string user message that is only the anchor with or without whitespace", () => {
+  const messages = [
+    { role: "user", content: "real request" },
+    { role: "user", content: ROUTING_ANCHOR },
+    { role: "user", content: `  ${ROUTING_ANCHOR}  ` },
+  ];
+
+  assert.deepEqual(filterMessageList(messages), [messages[0]]);
+});
+
+test("keeps the surrounding text of a bare string message that carries the anchor mid-text", () => {
+  const messages = [
+    "earlier request",
+    `Please keep this. ${ROUTING_ANCHOR} And this.`,
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    "earlier request",
+    "Please keep this.  And this.",
+  ]);
+  assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
+});
+
+test("keeps a bare string active-memory message stripped in place", () => {
+  const messages = ["latest request", `Active memory: keep. ${ROUTING_ANCHOR}`];
+
+  assert.deepEqual(filterMessageList(messages), [
+    "latest request",
+    "Active memory: keep. ",
+  ]);
+});
+
+test("drops bare string messages that are only the anchor with or without whitespace", () => {
+  const messages = [
+    "real request",
+    ROUTING_ANCHOR,
+    `  ${ROUTING_ANCHOR}  `,
+  ];
+
+  assert.deepEqual(filterMessageList(messages), ["real request"]);
+});
+
 test("strips an anchored system message in place and keeps leading order", () => {
   const system = { role: "system", content: `You are helpful.\n${ROUTING_ANCHOR}` };
   const request = { role: "user", content: "real request" };
