@@ -82,9 +82,12 @@ export function filterMessageList(messages: unknown[]): unknown[] {
 
     const cleaned = stripRoutingAnchor(message);
     const retained =
-      isObject(cleaned) &&
-      (hasContent(cleaned.content) ||
-        (Array.isArray(cleaned.content) && cleaned.content.some(isNonTextPart)));
+      typeof cleaned === "string"
+        ? hasContent(cleaned)
+        : isObject(cleaned) &&
+          (hasContent(cleaned.content) ||
+            (Array.isArray(cleaned.content) &&
+              cleaned.content.some(isNonTextPart)));
 
     // A message whose content becomes empty after stripping, or whose only
     // remaining parts are text parts with empty or whitespace-only text, is

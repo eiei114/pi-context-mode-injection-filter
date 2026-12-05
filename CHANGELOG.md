@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.19] - Unreleased
+
+### Fixed
+
+- Keep the surrounding text of a plain-string message that carries the routing anchor mid-text instead of dropping the whole message; a string left empty or whitespace-only after stripping is still dropped.
+
 ## [0.1.18] - Unreleased
 
 ### Fixed
