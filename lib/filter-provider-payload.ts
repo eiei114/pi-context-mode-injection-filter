@@ -10,6 +10,11 @@ type JsonObject = Record<string, unknown>;
 // OpenAI-family reasoning models that support the developer role.
 const INSTRUCTION_ROLES = new Set(["system", "developer"]);
 
+// A recorded tool call's `arguments` (and a tool-result block's `input`) are
+// replayed verbatim by the runtime, so they are history rather than the
+// injected guidance: copy them through untouched instead of stripping them.
+const RECORDED_TOOL_PAYLOAD_KEYS = new Set(["arguments", "input"]);
+
 function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -49,7 +54,9 @@ function stripRoutingAnchor(
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [
       key,
-      stripRoutingAnchor(entry, key === "content" || key === "parts"),
+      RECORDED_TOOL_PAYLOAD_KEYS.has(key)
+        ? entry
+        : stripRoutingAnchor(entry, key === "content" || key === "parts"),
     ]),
   );
 }

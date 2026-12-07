@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.21] - Unreleased
+
+### Fixed
+
+- Copy a message's recorded tool-call `arguments` (and a tool-result block's `input`) through unchanged instead of stripping the routing anchor inside them, so a replayed tool call keeps the exact arguments Pi recorded.
+
 ## [0.1.20] - Unreleased
 
 ### Fixed
