@@ -42,8 +42,9 @@ user: [routing guidance]           | user: Which one is my favorite?
 
 ## Features
 
-- Processes `messages` and `input` arrays independently when present; it never
-  merges them.
+- Processes `messages`, `input`, and `contents` arrays independently when
+  present; it never merges them. `contents` is the Google shape Pi serializes
+  for `google-generative-ai` and `google-vertex`, whose turns carry `parts`.
 - Removes the exact context-mode routing anchor recursively.
 - Keeps non-empty active-memory content from the synthetic message and moves it
   after the leading instruction messages (`system` or `developer`) and before the

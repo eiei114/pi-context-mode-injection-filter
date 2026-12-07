@@ -539,3 +539,95 @@ test("returns undefined for non-object provider payloads", () => {
   assert.equal(filterProviderPayload([]), undefined);
   assert.equal(filterProviderPayload("payload"), undefined);
 });
+
+test("filters Google contents payloads and retains active memory before the conversation", () => {
+  const config = { systemInstruction: "Reply briefly." };
+  const payload = {
+    model: "gemini-example",
+    contents: [
+      { role: "user", parts: [{ text: "real request" }] },
+      {
+        role: "user",
+        parts: [{ text: `${ROUTING_ANCHOR}\nActive memory: favorite is blue.` }],
+      },
+    ],
+    config,
+  };
+
+  assert.equal(filterProviderPayload(payload), payload);
+  assert.equal(payload.config, config);
+  assert.deepEqual(payload.contents, [
+    {
+      role: "user",
+      parts: [{ text: "Active memory: favorite is blue." }],
+    },
+    { role: "user", parts: [{ text: "real request" }] },
+  ]);
+  assert.ok(!JSON.stringify(payload).includes(ROUTING_ANCHOR));
+});
+
+test("returns a Google payload without the anchor unchanged without rebuilding contents", () => {
+  const contents = [
+    { role: "user", parts: [{ text: "real request" }] },
+    { role: "model", parts: [{ text: "a response" }] },
+  ];
+  const payload = {
+    model: "gemini-example",
+    contents,
+    config: { systemInstruction: "Reply briefly." },
+  };
+  const snapshot = structuredClone(payload);
+
+  assert.equal(filterProviderPayload(payload), payload);
+  assert.equal(payload.contents, contents);
+  assert.deepEqual(payload, snapshot);
+});
+
+test("drops an anchor-only Google model turn without moving other contents entries", () => {
+  const first = { role: "user", parts: [{ text: "real request" }] };
+  const last = { role: "user", parts: [{ text: "next request" }] };
+  const payload = {
+    model: "gemini-example",
+    contents: [
+      first,
+      { role: "model", parts: [{ text: ROUTING_ANCHOR }] },
+      last,
+    ],
+  };
+
+  assert.equal(filterProviderPayload(payload), payload);
+  assert.deepEqual(payload.contents, [first, last]);
+});
+
+test("keeps a Google turn whose only remaining part is an inlineData image", () => {
+  const image = { inlineData: { mimeType: "image/png", data: "aGVsbG8=" } };
+  const payload = {
+    model: "gemini-example",
+    contents: [
+      { role: "user", parts: [{ text: ROUTING_ANCHOR }, image] },
+    ],
+  };
+
+  assert.equal(filterProviderPayload(payload), payload);
+  assert.deepEqual(payload.contents, [{ role: "user", parts: [image] }]);
+});
+
+test("filters messages and contents independently in the same payload", () => {
+  const payload = {
+    model: "example",
+    messages: [
+      { role: "user", content: "message request" },
+      { role: "user", content: ROUTING_ANCHOR },
+    ],
+    contents: [
+      { role: "user", parts: [{ text: "contents request" }] },
+      { role: "user", parts: [{ text: ROUTING_ANCHOR }] },
+    ],
+  };
+
+  assert.equal(filterProviderPayload(payload), payload);
+  assert.deepEqual(payload.messages, [{ role: "user", content: "message request" }]);
+  assert.deepEqual(payload.contents, [
+    { role: "user", parts: [{ text: "contents request" }] },
+  ]);
+});
