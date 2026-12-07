@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.20] - Unreleased
+
+### Fixed
+
+- Filter Google-style `contents` payloads so the routing anchor is removed on `google-generative-ai` and `google-vertex` requests; a turn's `parts` array counts as readable content, so retained active memory is relocated instead of dropped and a surviving non-text part such as an `inlineData` image keeps the turn.
+
 ## [0.1.19] - Unreleased
 
 ### Fixed

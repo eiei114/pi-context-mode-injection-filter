@@ -49,7 +49,7 @@ function stripRoutingAnchor(
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [
       key,
-      stripRoutingAnchor(entry, key === "content"),
+      stripRoutingAnchor(entry, key === "content" || key === "parts"),
     ]),
   );
 }
@@ -60,6 +60,7 @@ function hasContent(value: unknown): boolean {
   if (!isObject(value)) return false;
   if ("text" in value) return hasContent(value.text);
   if ("content" in value) return hasContent(value.content);
+  if ("parts" in value) return hasContent(value.parts);
   return false;
 }
 
@@ -71,6 +72,8 @@ function isNonTextPart(part: unknown): boolean {
 }
 
 export function filterMessageList(messages: unknown[]): unknown[] {
+  if (!messages.some(hasRoutingAnchor)) return messages;
+
   const injected: unknown[] = [];
   const original: unknown[] = [];
 
@@ -87,7 +90,10 @@ export function filterMessageList(messages: unknown[]): unknown[] {
         : isObject(cleaned) &&
           (hasContent(cleaned.content) ||
             (Array.isArray(cleaned.content) &&
-              cleaned.content.some(isNonTextPart)));
+              cleaned.content.some(isNonTextPart)) ||
+            hasContent(cleaned.parts) ||
+            (Array.isArray(cleaned.parts) &&
+              cleaned.parts.some(isNonTextPart)));
 
     // A message whose content becomes empty after stripping, or whose only
     // remaining parts are text parts with empty or whitespace-only text, is
@@ -97,8 +103,8 @@ export function filterMessageList(messages: unknown[]): unknown[] {
     // context-mode appends its synthetic routing message as a user message at
     // the end of the payload, so only user-role messages need the
     // move-before-the-conversation treatment. Any other role is stripped in
-    // place and keeps its index, so a cleaned assistant turn cannot jump ahead
-    // of the prompts it answered.
+    // place and keeps its index, so a cleaned assistant (or Google `model`)
+    // turn cannot jump ahead of the prompts it answered.
     if (isObject(cleaned) && cleaned.role === "user") injected.push(cleaned);
     else original.push(cleaned);
   }
@@ -121,7 +127,9 @@ export function filterMessageList(messages: unknown[]): unknown[] {
 export function filterProviderPayload(payload: unknown): unknown | undefined {
   if (!isObject(payload)) return undefined;
 
-  for (const key of ["messages", "input"] as const) {
+  // Pi serializes the conversation as `messages` (OpenAI/Chat), `input`
+  // (Responses), or `contents` (Google Gemini/Vertex, with `parts` turns).
+  for (const key of ["messages", "input", "contents"] as const) {
     const messages = payload[key];
     if (Array.isArray(messages)) payload[key] = filterMessageList(messages);
   }
