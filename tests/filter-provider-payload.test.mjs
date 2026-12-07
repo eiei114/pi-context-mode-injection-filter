@@ -342,6 +342,68 @@ test("appends retained active memory after a developer-only payload", () => {
   assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
 });
 
+// A reloaded extension can register the same hook again (the smoke report
+// records a reload_cleanup case), so an already-filtered payload can reach
+// filterMessageList a second time and must come back byte-identical instead of
+// with its retained active memory moved to a new position.
+function retainedMemoryPayload(instructions) {
+  return {
+    messages: [
+      ...instructions,
+      { role: "user", content: "real request" },
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: `${ROUTING_ANCHOR}\n\nActive memory: prefer focused searches.`,
+          },
+        ],
+      },
+    ],
+    expected: [
+      ...instructions,
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Active memory: prefer focused searches." },
+        ],
+      },
+      { role: "user", content: "real request" },
+    ],
+  };
+}
+
+test("filtering an already-filtered payload again is byte-identical", () => {
+  for (const [shape, instructions] of [
+    ["after a system prompt", [{ role: "system", content: "You are a helpful agent." }]],
+    ["after a developer prompt", [{ role: "developer", content: "You are a helpful agent." }]],
+    [
+      "after a system and a developer prompt",
+      [
+        { role: "system", content: "You are a helpful agent." },
+        { role: "developer", content: "Reason step by step." },
+      ],
+    ],
+  ]) {
+    const { messages, expected } = retainedMemoryPayload(instructions);
+    const expectedJson = JSON.stringify(expected);
+    const filtered = filterMessageList(messages);
+
+    assert.equal(JSON.stringify(filtered), expectedJson, shape);
+
+    // The round-trip detaches the filtered payload, so the second pass cannot
+    // come out equal through shared references to the first pass's output.
+    const alreadyFiltered = JSON.parse(JSON.stringify(filtered));
+
+    assert.equal(
+      JSON.stringify(filterMessageList(alreadyFiltered)),
+      expectedJson,
+      `second pass ${shape}`,
+    );
+  }
+});
+
 test("still moves retained active memory first when no instruction message leads the payload", () => {
   const messages = [
     { role: "user", content: "real request" },
@@ -635,6 +697,16 @@ test("filters both messages and input arrays in provider payloads", () => {
   assert.equal(payload.model, "example");
   assert.deepEqual(payload.messages, [{ role: "user", content: "message request" }]);
   assert.deepEqual(payload.input, [{ role: "user", content: "input request" }]);
+});
+
+test("passes a non-array messages and input through unchanged", () => {
+  const input = { a: 1 };
+  const payload = { messages: "not-an-array", input };
+
+  assert.equal(filterProviderPayload(payload), payload);
+  assert.equal(payload.messages, "not-an-array");
+  assert.equal(payload.input, input);
+  assert.deepEqual(payload, { messages: "not-an-array", input: { a: 1 } });
 });
 
 test("returns undefined for non-object provider payloads", () => {
