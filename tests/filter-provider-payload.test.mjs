@@ -431,6 +431,109 @@ test("drops a user message whose only text is the anchor surrounded by whitespac
   assert.deepEqual(filterMessageList(messages), [messages[0]]);
 });
 
+test("keeps a recorded tool call's arguments byte-identical on an anchored assistant turn", () => {
+  const system = { role: "system", content: "sys" };
+  const request = { role: "user", content: "real request" };
+  const recordedArguments = {
+    path: "notes.md",
+    content: `Here is the anchor: ${ROUTING_ANCHOR}`,
+  };
+  const argumentsSnapshot = structuredClone(recordedArguments);
+  const messages = [
+    system,
+    request,
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: `Reading the context-mode docs. ${ROUTING_ANCHOR}` },
+        { type: "toolCall", name: "write", arguments: recordedArguments },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered[2].content[1].arguments, argumentsSnapshot);
+  assert.equal(
+    JSON.stringify(filtered[2].content[1].arguments),
+    JSON.stringify(argumentsSnapshot),
+  );
+  assert.deepEqual(filtered, [
+    system,
+    request,
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: "Reading the context-mode docs. " },
+        { type: "toolCall", name: "write", arguments: argumentsSnapshot },
+      ],
+    },
+  ]);
+});
+
+test("copies a tool_use block's recorded input through unchanged", () => {
+  const request = { role: "user", content: "real request" };
+  const recordedInput = {
+    command: `rg -n ${JSON.stringify(ROUTING_ANCHOR)} README.md`,
+  };
+  const inputSnapshot = structuredClone(recordedInput);
+  const messages = [
+    request,
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: `${ROUTING_ANCHOR}\nSearching the README.` },
+        { type: "tool_use", id: "call-1", name: "bash", input: recordedInput },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    request,
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: "Searching the README." },
+        { type: "tool_use", id: "call-1", name: "bash", input: inputSnapshot },
+      ],
+    },
+  ]);
+});
+
+test("still relocates a synthetic user message that also carries a recorded tool result", () => {
+  const earlier = { role: "user", content: "earlier request" };
+  const recordedInput = { path: "notes.md", content: ROUTING_ANCHOR };
+  const inputSnapshot = structuredClone(recordedInput);
+  const messages = [
+    earlier,
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `${ROUTING_ANCHOR}\n\nActive memory: prefer focused searches.`,
+        },
+        { type: "tool_result", tool_use_id: "call-1", input: recordedInput },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Active memory: prefer focused searches." },
+        { type: "tool_result", tool_use_id: "call-1", input: inputSnapshot },
+      ],
+    },
+    earlier,
+  ]);
+});
+
 test("relocates a plain-string user message that quotes the anchor mid-text after the leading instruction", () => {
   const developer = { role: "developer", content: "You are a helpful agent." };
   const earlier = { role: "user", content: "earlier request" };
