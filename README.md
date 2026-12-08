@@ -96,10 +96,12 @@ sanitizer. It recognizes the exact context-mode routing anchor exported in
 may need a matching update. Any message carrying that full anchor is treated as
 synthetic, including one whose anchor a client split across adjacent text parts,
 so do not use this package when preserving a verbatim copy of the anchor in model
-input is required. A real `user` message that quotes the anchor mid-text is
-therefore still treated as the synthetic message and relocated before the
-conversation; only the exact-anchor match is used, so this limitation is
-unchanged.
+input is required. Only the exact-anchor match is used, so this limitation is
+unchanged for any message that quotes the anchor mid-text. What happens to that
+message depends on its shape: an object message with role `user` is relocated
+before the conversation and keeps the text around the anchor, while a bare string
+message (a plain string in the array, with no role of its own) is stripped in
+place and keeps its position.
 
 ## Package contents
 

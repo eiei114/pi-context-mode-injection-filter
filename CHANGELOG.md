@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.23] - Unreleased
+
+### Documentation
+
+- Correct the README compatibility note for a message that quotes the routing anchor mid-text: an object message with role `user` is relocated before the conversation, while a bare string message is stripped in place and keeps its position.
+
 ## [0.1.22] - Unreleased
 
 ### Fixed
