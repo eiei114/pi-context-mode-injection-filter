@@ -23,9 +23,148 @@ function isInstructionRole(role: unknown): boolean {
   return typeof role === "string" && INSTRUCTION_ROLES.has(role);
 }
 
+// Splitting text at a part boundary is a client-side formatting choice rather
+// than a different message, so the anchor also has to be found across adjacent
+// text parts of one array. Only a part whose readable payload is a string
+// counts: an image, a recorded tool result, or a nested message carrying its
+// own `role` ends the run, so the anchor is never matched across a boundary.
+function partText(entry: unknown): string | undefined {
+  if (typeof entry === "string") return entry;
+  if (!isObject(entry)) return undefined;
+  if (typeof entry.text === "string") return entry.text;
+  if (entry.type === "text" && typeof entry.content === "string") {
+    return entry.content;
+  }
+  return undefined;
+}
+
+// Contiguous runs of text-bearing entries in one array level, as [start, end).
+function partTextRuns(list: unknown[]): [number, number][] {
+  const runs: [number, number][] = [];
+  let start = -1;
+  for (let index = 0; index < list.length; index += 1) {
+    if (partText(list[index]) === undefined) {
+      if (start !== -1) runs.push([start, index]);
+      start = -1;
+    } else if (start === -1) {
+      start = index;
+    }
+  }
+  if (start !== -1) runs.push([start, list.length]);
+  return runs;
+}
+
+// The text of every entry of one run; each of them carries text by construction.
+function runTexts(list: unknown[], start: number, end: number): string[] {
+  const texts: string[] = [];
+  for (let index = start; index < end; index += 1) {
+    texts.push(partText(list[index]) as string);
+  }
+  return texts;
+}
+
+function entryAt(offsets: number[], position: number): number {
+  let entry = 0;
+  while (entry + 1 < offsets.length && offsets[entry + 1] <= position) {
+    entry += 1;
+  }
+  return entry;
+}
+
+// `text`, which starts at `offset` in its run's joined text, without the
+// characters of any of the joined-coordinate `ranges`. The ranges ascend and
+// never overlap, so one forward walk cuts them all.
+function cutRanges(
+  text: string,
+  offset: number,
+  ranges: [number, number][],
+): string {
+  let result = "";
+  let from = 0;
+  for (const [start, end] of ranges) {
+    const cutStart = Math.max(start - offset, 0);
+    const cutEnd = Math.min(end - offset, text.length);
+    if (cutEnd <= cutStart) continue;
+    result += text.slice(from, cutStart);
+    from = cutEnd;
+  }
+  return result + text.slice(from);
+}
+
+// The run's text per entry with exactly the characters of every anchor
+// occurrence that spans an entry boundary removed, or undefined when no
+// occurrence spans one. An occurrence inside a single entry has already gone
+// through the string branch, so repeated anchors are handled there.
+function stripRunSplitAnchors(
+  list: unknown[],
+  start: number,
+  end: number,
+): string[] | undefined {
+  const texts = runTexts(list, start, end);
+  const offsets: number[] = [];
+  let joined = "";
+  for (const text of texts) {
+    offsets.push(joined.length);
+    joined += text;
+  }
+
+  const spans: [number, number][] = [];
+  for (
+    let at = joined.indexOf(ROUTING_ANCHOR);
+    at !== -1;
+    at = joined.indexOf(ROUTING_ANCHOR, at + ROUTING_ANCHOR.length)
+  ) {
+    const to = at + ROUTING_ANCHOR.length;
+    if (entryAt(offsets, at) !== entryAt(offsets, to - 1)) spans.push([at, to]);
+  }
+  if (spans.length === 0) return undefined;
+
+  const kept = texts.map((text, entry) =>
+    cutRanges(text, offsets[entry], spans),
+  );
+  // The string branch also drops whitespace left at the start of its text; drop
+  // it at the start of the run so a split anchor leaves the same text behind.
+  for (let entry = 0; entry < kept.length; entry += 1) {
+    kept[entry] = kept[entry].replace(/^\s+/, "");
+    if (kept[entry].length > 0) break;
+  }
+  return kept;
+}
+
+function withPartText(entry: unknown, text: string): unknown {
+  if (typeof entry === "string") return text;
+  const part = entry as JsonObject;
+  if (typeof part.text === "string") return { ...part, text };
+  return { ...part, content: text };
+}
+
+// A copy of `list` with every boundary-spanning anchor removed across its text
+// entries, or `list` itself when no occurrence spans a boundary.
+function stripSplitAnchors(list: unknown[]): unknown[] {
+  let result: unknown[] | undefined;
+  for (const [start, end] of partTextRuns(list)) {
+    if (end - start < 2) continue;
+    const texts = stripRunSplitAnchors(list, start, end);
+    if (!texts) continue;
+    result ??= [...list];
+    for (let index = start; index < end; index += 1) {
+      result[index] = withPartText(list[index], texts[index - start]);
+    }
+  }
+  return result ?? list;
+}
+
 function hasRoutingAnchor(value: unknown): boolean {
   if (typeof value === "string") return value.includes(ROUTING_ANCHOR);
-  if (Array.isArray(value)) return value.some(hasRoutingAnchor);
+  if (Array.isArray(value)) {
+    return (
+      value.some(hasRoutingAnchor) ||
+      partTextRuns(value).some(([start, end]) => {
+        if (end - start < 2) return false;
+        return runTexts(value, start, end).join("").includes(ROUTING_ANCHOR);
+      })
+    );
+  }
   if (isObject(value)) return Object.values(value).some(hasRoutingAnchor);
   return false;
 }
@@ -39,15 +178,17 @@ function stripRoutingAnchor(
     return value.replaceAll(ROUTING_ANCHOR, "").replace(/^\s+/, "");
   }
   if (Array.isArray(value)) {
-    return value.flatMap((entry) => {
-      const cleaned = stripRoutingAnchor(
-        entry,
-        pruneEmptyContentParts && Array.isArray(entry),
-      );
-      return pruneEmptyContentParts && hasContent(entry) && !hasContent(cleaned)
+    const cleaned = value.map((entry) =>
+      stripRoutingAnchor(entry, pruneEmptyContentParts && Array.isArray(entry)),
+    );
+    // A client can also split the anchor across adjacent text parts, so strip it
+    // from each contiguous run of text parts once every part's own anchor is
+    // gone; what a run keeps is then what the same text keeps in a single part.
+    return stripSplitAnchors(cleaned).flatMap((entry, index) =>
+      pruneEmptyContentParts && hasContent(value[index]) && !hasContent(entry)
         ? []
-        : [cleaned];
-    });
+        : [entry],
+    );
   }
   if (!isObject(value)) return value;
 

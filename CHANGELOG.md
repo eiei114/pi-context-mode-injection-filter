@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.22] - Unreleased
+
+### Fixed
+
+- Strip the routing anchor when a client splits it across adjacent text parts of one message, so the guidance no longer survives in the provider payload as the newest user content; the match still stops at a non-text part such as an image or a recorded tool result and never joins two messages.
+
 ## [0.1.21] - Unreleased
 
 ### Fixed

@@ -223,6 +223,139 @@ test("strips repeated routing anchors from synthetic messages", () => {
   ]);
 });
 
+// Splitting text at a part boundary is a client-side formatting choice rather
+// than a different message, so the anchor has to be found across adjacent text
+// parts and removed there, leaving exactly the text an unsplit part would leave.
+test("strips an anchor split across two adjacent text parts and keeps both fragments", () => {
+  const earlier = { role: "user", content: "earlier request" };
+  const messages = [
+    earlier,
+    {
+      role: "user",
+      content: [
+        { type: "text", text: `Before. ${ROUTING_ANCHOR.slice(0, 30)}` },
+        { type: "text", text: `${ROUTING_ANCHOR.slice(30)} After.` },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Before. " },
+        { type: "text", text: " After." },
+      ],
+    },
+    earlier,
+  ]);
+  assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
+});
+
+test("drops a synthetic message whose only text is the anchor split across two parts", () => {
+  const messages = [
+    { role: "user", content: "real request" },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: ROUTING_ANCHOR.slice(0, 40) },
+        { type: "text", text: ROUTING_ANCHOR.slice(40) },
+      ],
+    },
+  ];
+
+  assert.deepEqual(filterMessageList(messages), [messages[0]]);
+});
+
+test("strips an anchor split across three text parts in one pass and keeps active memory", () => {
+  const earlier = { role: "user", content: "earlier request" };
+  const messages = [
+    earlier,
+    {
+      role: "user",
+      content: [
+        { type: "text", text: ROUTING_ANCHOR.slice(0, 20) },
+        { type: "text", text: ROUTING_ANCHOR.slice(20, 90) },
+        {
+          type: "text",
+          text: `${ROUTING_ANCHOR.slice(90)}\n\nActive memory: prefer focused searches.`,
+        },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Active memory: prefer focused searches." },
+      ],
+    },
+    earlier,
+  ]);
+  assert.ok(!JSON.stringify(filtered).includes(ROUTING_ANCHOR));
+});
+
+test("does not match the anchor across a non-text part between the fragments", () => {
+  const messages = [
+    { role: "user", content: "real request" },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: ROUTING_ANCHOR.slice(0, 40) },
+        { type: "image", source: { url: "https://example.test/image.png" } },
+        { type: "text", text: ROUTING_ANCHOR.slice(40) },
+      ],
+    },
+  ];
+  const snapshot = structuredClone(messages);
+
+  const filtered = filterMessageList(messages);
+
+  assert.equal(filtered, messages);
+  assert.deepEqual(filtered, snapshot);
+});
+
+test("does not match the anchor across two messages", () => {
+  const messages = [
+    { role: "user", content: ROUTING_ANCHOR.slice(0, 40) },
+    { role: "assistant", content: ROUTING_ANCHOR.slice(40) },
+  ];
+  const snapshot = structuredClone(messages);
+
+  const filtered = filterMessageList(messages);
+
+  assert.equal(filtered, messages);
+  assert.deepEqual(filtered, snapshot);
+});
+
+test("strips an anchor split across two Google parts and retains the active memory", () => {
+  const payload = {
+    model: "gemini-example",
+    contents: [
+      { role: "user", parts: [{ text: "real request" }] },
+      {
+        role: "user",
+        parts: [
+          { text: ROUTING_ANCHOR.slice(0, 40) },
+          { text: `${ROUTING_ANCHOR.slice(40)}\nActive memory: favorite is blue.` },
+        ],
+      },
+    ],
+  };
+
+  assert.equal(filterProviderPayload(payload), payload);
+  assert.deepEqual(payload.contents, [
+    { role: "user", parts: [{ text: "Active memory: favorite is blue." }] },
+    { role: "user", parts: [{ text: "real request" }] },
+  ]);
+  assert.ok(!JSON.stringify(payload).includes(ROUTING_ANCHOR));
+});
+
 test("keeps leading system messages first when retaining active memory", () => {
   const messages = [
     { role: "system", content: "You are a helpful agent." },

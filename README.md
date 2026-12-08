@@ -48,6 +48,10 @@ user: [routing guidance]           | user: Which one is my favorite?
 - Removes the exact context-mode routing anchor recursively, except inside a
   message's recorded tool-call `arguments` or a tool-result block's `input`,
   which the runtime replays verbatim and which therefore pass through unchanged.
+- Removes the anchor when a client split it across adjacent text parts of one
+  message, keeping the text around it in place; only a contiguous run of text
+  parts counts, so a non-text part such as an image or a recorded tool result
+  ends the run and is never joined across.
 - Keeps non-empty active-memory content from the synthetic message and moves it
   after the leading instruction messages (`system` or `developer`) and before the
   conversation, which only applies to `user`-role messages.
@@ -89,11 +93,12 @@ request through Pi's `before_provider_request` event.
 This is an intentionally narrow compatibility shim, not a general payload
 sanitizer. It recognizes the exact context-mode routing anchor exported in
 `lib/filter-provider-payload.ts`. If context-mode changes that text, this package
-may need a matching update. Any message containing that full anchor is treated
-as synthetic, so do not use this package when preserving a verbatim copy of the
-anchor in model input is required. A real `user` message that quotes the anchor
-mid-text is therefore still treated as the synthetic message and relocated before
-the conversation; only the exact-anchor match is used, so this limitation is
+may need a matching update. Any message carrying that full anchor is treated as
+synthetic, including one whose anchor a client split across adjacent text parts,
+so do not use this package when preserving a verbatim copy of the anchor in model
+input is required. A real `user` message that quotes the anchor mid-text is
+therefore still treated as the synthetic message and relocated before the
+conversation; only the exact-anchor match is used, so this limitation is
 unchanged.
 
 ## Package contents
