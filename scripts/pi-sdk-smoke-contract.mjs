@@ -5,7 +5,7 @@ export const SDK_NAMES = [
   "@earendil-works/pi-coding-agent",
   "@earendil-works/pi-tui",
 ];
-export const SDK_VERSIONS = Object.fromEntries(SDK_NAMES.map((name) => [name, "1.7.0"]));
+export const SDK_VERSIONS = Object.fromEntries(SDK_NAMES.map((name) => [name, "1.8.0"]));
 const PI_VERSION = SDK_VERSIONS["@earendil-works/pi-coding-agent"];
 export const ROUTING_ANCHOR =
   "context-mode active. Hierarchy: ctx_batch_execute > ctx_execute > ctx_execute_file > ctx_search. " +
