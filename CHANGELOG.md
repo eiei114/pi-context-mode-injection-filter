@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.24] - Unreleased
+
+### Fixed
+
+- Leave a replayed tool output intact when it quotes the routing anchor: the `content` of a `tool` message (or the legacy `function` shape) and the `content` or `text` of a `tool_result` or `tool-result` block, string or array of text parts, now pass through unchanged instead of being edited or dropping the message, and an anchor that appears only inside one of those payloads no longer marks the message as injected.
+
 ## [0.1.23] - Unreleased
 
 ### Documentation
