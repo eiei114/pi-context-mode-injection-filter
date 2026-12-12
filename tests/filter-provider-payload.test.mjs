@@ -729,6 +729,199 @@ test("still relocates a synthetic user message that also carries a recorded tool
   ]);
 });
 
+// The body of a replayed tool output is recorded history like a recorded tool
+// call's arguments, so an anchor a tool quoted (a `ctx_search` hit, or a read of
+// a file that documents the anchor) is data rather than injected guidance.
+test("keeps a replayed tool message's output byte-identical and in place", () => {
+  const request = { role: "user", content: "real request" };
+  const tool = {
+    role: "tool",
+    tool_call_id: "call-1",
+    content: `lib/filter-provider-payload.ts:1: export const ROUTING_ANCHOR =\n  "${ROUTING_ANCHOR}"`,
+  };
+  const next = { role: "user", content: "next request" };
+  const messages = [request, tool, next];
+  const snapshot = structuredClone(messages);
+
+  const filtered = filterMessageList(messages);
+
+  assert.equal(filtered, messages);
+  assert.deepEqual(filtered, snapshot);
+  assert.ok(filtered[1].content.includes(ROUTING_ANCHOR));
+});
+
+test("keeps a replayed legacy function message's output byte-identical", () => {
+  const request = { role: "user", content: "real request" };
+  const legacy = {
+    role: "function",
+    name: "ctx_search",
+    content: `1 hit:\n${ROUTING_ANCHOR}`,
+  };
+  const messages = [request, legacy];
+  const snapshot = structuredClone(messages);
+
+  const filtered = filterMessageList(messages);
+
+  assert.equal(filtered, messages);
+  assert.deepEqual(filtered, snapshot);
+});
+
+test("keeps a replayed tool message whose output is only the routing anchor", () => {
+  const request = { role: "user", content: "real request" };
+  const tool = { role: "tool", tool_call_id: "call-1", content: ROUTING_ANCHOR };
+  const messages = [request, tool];
+  const snapshot = structuredClone(messages);
+
+  const filtered = filterMessageList(messages);
+
+  assert.equal(filtered, messages);
+  assert.deepEqual(filtered, snapshot);
+});
+
+test("copies a tool_result block's string content through unchanged", () => {
+  const earlier = { role: "user", content: "earlier request" };
+  const recorded = `README.md:48: Removes the exact context-mode routing anchor.\n${ROUTING_ANCHOR}`;
+  const messages = [
+    earlier,
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `${ROUTING_ANCHOR}\n\nActive memory: prefer focused searches.`,
+        },
+        { type: "tool_result", tool_use_id: "call-1", content: recorded },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.equal(filtered[0].content[1].content, recorded);
+  assert.deepEqual(filtered, [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Active memory: prefer focused searches." },
+        { type: "tool_result", tool_use_id: "call-1", content: recorded },
+      ],
+    },
+    earlier,
+  ]);
+});
+
+test("copies a tool-result block's text parts through unchanged when the anchor is split", () => {
+  const earlier = { role: "user", content: "earlier request" };
+  const recordedParts = [
+    { type: "text", text: "1 hit in lib/filter-provider-payload.ts:" },
+    { type: "text", text: ROUTING_ANCHOR.slice(0, 40) },
+    { type: "text", text: `${ROUTING_ANCHOR.slice(40)} (documented in README.md)` },
+  ];
+  const partsSnapshot = structuredClone(recordedParts);
+  const messages = [
+    earlier,
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `${ROUTING_ANCHOR}\n\nActive memory: prefer focused searches.`,
+        },
+        { type: "tool-result", tool_use_id: "call-1", content: recordedParts },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.equal(filtered[0].content[1].content, recordedParts);
+  assert.deepEqual(filtered[0].content[1].content, partsSnapshot);
+  assert.deepEqual(filtered, [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Active memory: prefer focused searches." },
+        { type: "tool-result", tool_use_id: "call-1", content: partsSnapshot },
+      ],
+    },
+    earlier,
+  ]);
+});
+
+test("does not join an anchor across a tool_result block's recorded text payload", () => {
+  const request = { role: "user", content: "real request" };
+  const messages = [
+    request,
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: ROUTING_ANCHOR.slice(0, 40) },
+        { type: "tool_result", tool_use_id: "call-1", text: ROUTING_ANCHOR.slice(40) },
+      ],
+    },
+  ];
+  const snapshot = structuredClone(messages);
+
+  const filtered = filterMessageList(messages);
+
+  assert.equal(filtered, messages);
+  assert.deepEqual(filtered, snapshot);
+});
+
+test("still strips and relocates an anchored user message after a replayed tool output", () => {
+  const system = { role: "system", content: "You are a helpful agent." };
+  const request = { role: "user", content: "real request" };
+  const assistant = {
+    role: "assistant",
+    content: [
+      {
+        type: "tool_use",
+        id: "call-1",
+        name: "ctx_search",
+        input: { query: "routing anchor" },
+      },
+    ],
+  };
+  const tool = {
+    role: "tool",
+    tool_call_id: "call-1",
+    content: `1 hit:\n${ROUTING_ANCHOR}`,
+  };
+  const messages = [
+    system,
+    request,
+    assistant,
+    tool,
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `${ROUTING_ANCHOR}\n\nActive memory: prefer focused searches.`,
+        },
+      ],
+    },
+  ];
+
+  const filtered = filterMessageList(messages);
+
+  assert.deepEqual(filtered, [
+    system,
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Active memory: prefer focused searches." },
+      ],
+    },
+    request,
+    assistant,
+    tool,
+  ]);
+  assert.equal(filtered[4], tool);
+  assert.ok(filtered[4].content.includes(ROUTING_ANCHOR));
+  assert.ok(!JSON.stringify(filtered[1]).includes(ROUTING_ANCHOR));
+});
+
 test("relocates a plain-string user message that quotes the anchor mid-text after the leading instruction", () => {
   const developer = { role: "developer", content: "You are a helpful agent." };
   const earlier = { role: "user", content: "earlier request" };

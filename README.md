@@ -45,9 +45,12 @@ user: [routing guidance]           | user: Which one is my favorite?
 - Processes `messages`, `input`, and `contents` arrays independently when
   present; it never merges them. `contents` is the Google shape Pi serializes
   for `google-generative-ai` and `google-vertex`, whose turns carry `parts`.
-- Removes the exact context-mode routing anchor recursively, except inside a
-  message's recorded tool-call `arguments` or a tool-result block's `input`,
-  which the runtime replays verbatim and which therefore pass through unchanged.
+- Removes the exact context-mode routing anchor recursively, except inside the
+  payloads the runtime replays verbatim, which therefore pass through unchanged:
+  a message's recorded tool-call `arguments`, a tool-result block's `input`, the
+  `content` of a replayed tool output message (role `tool`, or the legacy
+  `function` shape), and a `tool_result` or `tool-result` block's own `content`
+  or `text`, whether that payload is a string or an array of text parts.
 - Removes the anchor when a client split it across adjacent text parts of one
   message, keeping the text around it in place; only a contiguous run of text
   parts counts, so a non-text part such as an image or a recorded tool result
@@ -96,12 +99,13 @@ sanitizer. It recognizes the exact context-mode routing anchor exported in
 may need a matching update. Any message carrying that full anchor is treated as
 synthetic, including one whose anchor a client split across adjacent text parts,
 so do not use this package when preserving a verbatim copy of the anchor in model
-input is required. Only the exact-anchor match is used, so this limitation is
-unchanged for any message that quotes the anchor mid-text. What happens to that
-message depends on its shape: an object message with role `user` is relocated
-before the conversation and keeps the text around the anchor, while a bare string
-message (a plain string in the array, with no role of its own) is stripped in
-place and keeps its position.
+input is required. A replayed tool output is the exception: its body is recorded
+history, so it keeps the anchor it quoted. Only the exact-anchor match is used, so
+this limitation is unchanged for any message that quotes the anchor mid-text. What
+happens to that message depends on its shape: an object message with role `user` is
+relocated before the conversation and keeps the text around the anchor, while a
+bare string message (a plain string in the array, with no role of its own) is
+stripped in place and keeps its position.
 
 ## Package contents
 
