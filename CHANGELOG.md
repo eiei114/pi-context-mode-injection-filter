@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.24] - Unreleased
+
+### Changed
+
+- Pin development and smoke verification to Pi SDK 1.10.0 (all four `@earendil-works/pi-*` packages together) while preserving the published wildcard peer range.
+
 ## [0.1.23] - Unreleased
 
 ### Documentation
