@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.25] - 2026-12-22
+
+### Changed
+
+- Dependabot: build(deps-dev): bump @types/node from 26.6.11 to 26.6.12 (#80).
+
 ## [0.1.24] - Unreleased
 
 ### Changed
