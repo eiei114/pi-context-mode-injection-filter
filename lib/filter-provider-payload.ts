@@ -14,6 +14,12 @@ const INSTRUCTION_ROLES = new Set(["system", "developer"]);
 // replayed verbatim by the runtime, so they are history rather than the
 // injected guidance: copy them through untouched instead of stripping them.
 const RECORDED_TOOL_PAYLOAD_KEYS = new Set(["arguments", "input"]);
+// The body of a replayed tool output is recorded history for the same reason,
+// so it passes through untouched too, whichever shape the provider serializes
+// it in: an OpenAI/Chat-style `tool` message (or the legacy `function` shape)
+// carries the output in `content`, and an Anthropic-style `tool_result` block
+// carries it in `content` or `text`, as a string or as an array of text parts.
+const RECORDED_TOOL_OUTPUT_ROLES = new Set(["tool", "function"]);
 
 function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -21,6 +27,14 @@ function isObject(value: unknown): value is JsonObject {
 
 function isInstructionRole(role: unknown): boolean {
   return typeof role === "string" && INSTRUCTION_ROLES.has(role);
+}
+
+// Check if an object is a recorded tool payload (tool/function role with content/text)
+// that should have its anchor handling bypassed since it's recorded history.
+function isRecordedToolPayload(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const role = value.role;
+  return typeof role === "string" && RECORDED_TOOL_OUTPUT_ROLES.has(role);
 }
 
 // Splitting text at a part boundary is a client-side formatting choice rather
@@ -165,7 +179,12 @@ function hasRoutingAnchor(value: unknown): boolean {
       })
     );
   }
-  if (isObject(value)) return Object.values(value).some(hasRoutingAnchor);
+  if (isObject(value)) {
+    // Skip anchor checking for recorded tool payload entries (they're history)
+    return Object.values(value).some(
+      (entry) => !isRecordedToolPayload(entry) && hasRoutingAnchor(entry),
+    );
+  }
   return false;
 }
 
@@ -195,7 +214,7 @@ function stripRoutingAnchor(
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [
       key,
-      RECORDED_TOOL_PAYLOAD_KEYS.has(key)
+      isRecordedToolPayload(value) || RECORDED_TOOL_PAYLOAD_KEYS.has(key)
         ? entry
         : stripRoutingAnchor(entry, key === "content" || key === "parts"),
     ]),
