@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.26] - 2026-12-29
+
+### Changed
+
+- Dependabot: build(deps-dev): bump typescript from 7.0.2 to 7.1.2 (#81).
+
+### Fixed
+
+- Leave a replayed tool output intact when it quotes the routing anchor: the `content` of a `tool` message (or the legacy `function` shape), the `content` or `text` of a `tool_result` or `tool-result` block, a Responses `function_call_output` or `custom_tool_call_output` item's `output`, a Gemini `functionResponse` part's recorded response, and a Bedrock Converse `toolResult` block's recorded content, in string or array form, now pass through unchanged instead of being edited, relocated or dropping the message, and an anchor that appears only inside one of those payloads no longer marks the message as injected.
+
 ## [0.1.25] - 2026-12-22
 
 ### Changed
