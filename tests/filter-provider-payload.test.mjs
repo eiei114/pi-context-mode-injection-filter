@@ -922,6 +922,302 @@ test("still strips and relocates an anchored user message after a replayed tool 
   assert.ok(!JSON.stringify(filtered[1]).includes(ROUTING_ANCHOR));
 });
 
+// The other provider wire shapes Pi serializes for a replayed tool result:
+// OpenAI Responses input items, Gemini functionResponse parts, and Bedrock
+// Converse toolResult blocks. Their recorded output is history too, so it must
+// not be stripped, relocated, or dropped.
+
+test("keeps a Responses function_call_output string intact and in place", () => {
+  const request = { role: "user", content: [{ type: "input_text", text: "real request" }] };
+  const output = {
+    type: "function_call_output",
+    call_id: "call-1",
+    output: `log: ${ROUTING_ANCHOR} end`,
+  };
+  const next = { role: "user", content: [{ type: "input_text", text: "next request" }] };
+  const payload = { input: [request, output, next] };
+  const inputSnapshot = structuredClone(payload.input);
+  const outputSnapshot = structuredClone(output);
+
+  const filtered = filterProviderPayload(payload);
+
+  assert.equal(filtered, payload);
+  assert.equal(filtered.input, payload.input);
+  assert.equal(filtered.input[1], output);
+  assert.deepEqual(filtered.input, inputSnapshot);
+  assert.deepEqual(filtered.input[1], outputSnapshot);
+  assert.ok(filtered.input[1].output.includes(ROUTING_ANCHOR));
+});
+
+test("keeps a Responses function_call_output output parts intact when the anchor is split", () => {
+  const recordedParts = [
+    { type: "input_text", text: "log:" },
+    { type: "input_text", text: ROUTING_ANCHOR.slice(0, 40) },
+    { type: "input_text", text: `${ROUTING_ANCHOR.slice(40)} end` },
+    { type: "input_image", detail: "auto", image_url: "data:image/png;base64,AAAA" },
+  ];
+  const output = {
+    type: "function_call_output",
+    call_id: "call-1",
+    output: recordedParts,
+  };
+  const payload = {
+    input: [
+      { role: "user", content: [{ type: "input_text", text: "real request" }] },
+      output,
+    ],
+  };
+  const inputSnapshot = structuredClone(payload.input);
+  const partsSnapshot = structuredClone(recordedParts);
+
+  const filtered = filterProviderPayload(payload);
+
+  assert.equal(filtered.input[1], output);
+  assert.equal(filtered.input[1].output, recordedParts);
+  assert.deepEqual(filtered.input, inputSnapshot);
+  assert.deepEqual(filtered.input[1].output, partsSnapshot);
+});
+
+test("keeps a Responses custom_tool_call_output intact in string and array forms", () => {
+  const stringOutput = {
+    type: "custom_tool_call_output",
+    call_id: "custom-1",
+    output: `log: ${ROUTING_ANCHOR} end`,
+  };
+  const arrayOutput = {
+    type: "custom_tool_call_output",
+    call_id: "custom-2",
+    output: [
+      { type: "input_text", text: "log:" },
+      { type: "input_text", text: ` ${ROUTING_ANCHOR} end` },
+    ],
+  };
+  const payload = {
+    input: [
+      { role: "user", content: [{ type: "input_text", text: "real request" }] },
+      stringOutput,
+      arrayOutput,
+    ],
+  };
+  const inputSnapshot = structuredClone(payload.input);
+
+  const filtered = filterProviderPayload(payload);
+
+  assert.equal(filtered.input[1], stringOutput);
+  assert.equal(filtered.input[2], arrayOutput);
+  assert.equal(filtered.input[2].output, arrayOutput.output);
+  assert.deepEqual(filtered.input, inputSnapshot);
+});
+
+test("keeps a Gemini functionResponse output intact and in place", () => {
+  const earlier = { role: "user", parts: [{ text: "earlier request" }] };
+  const toolTurn = {
+    role: "user",
+    parts: [
+      {
+        functionResponse: {
+          name: "ctx_search",
+          response: { output: `log: ${ROUTING_ANCHOR} end` },
+        },
+      },
+    ],
+  };
+  const payload = { contents: [earlier, toolTurn] };
+  const contentsSnapshot = structuredClone(payload.contents);
+  const responseSnapshot = structuredClone(toolTurn.parts[0].functionResponse);
+
+  const filtered = filterProviderPayload(payload);
+
+  assert.equal(filtered.contents, payload.contents);
+  assert.equal(filtered.contents[1], toolTurn);
+  assert.deepEqual(filtered.contents, contentsSnapshot);
+  assert.deepEqual(filtered.contents[1].parts[0].functionResponse, responseSnapshot);
+  assert.ok(JSON.stringify(filtered.contents[1]).includes(ROUTING_ANCHOR));
+});
+
+test("keeps a Gemini functionResponse array payload and multimodal parts intact", () => {
+  const toolTurn = {
+    role: "user",
+    parts: [
+      {
+        functionResponse: {
+          name: "ctx_search",
+          response: {
+            output: [
+              "log:",
+              ROUTING_ANCHOR.slice(0, 40),
+              `${ROUTING_ANCHOR.slice(40)} end`,
+            ],
+          },
+          parts: [{ inlineData: { mimeType: "image/png", data: "AAAA" } }],
+        },
+      },
+    ],
+  };
+  const payload = {
+    contents: [
+      { role: "user", parts: [{ text: "real request" }] },
+      toolTurn,
+    ],
+  };
+  const contentsSnapshot = structuredClone(payload.contents);
+
+  const filtered = filterProviderPayload(payload);
+
+  assert.equal(filtered.contents[1], toolTurn);
+  assert.equal(
+    filtered.contents[1].parts[0].functionResponse.parts,
+    toolTurn.parts[0].functionResponse.parts,
+  );
+  assert.deepEqual(filtered.contents, contentsSnapshot);
+});
+
+test("keeps a Bedrock Converse toolResult content intact and in place", () => {
+  const earlier = { role: "user", content: [{ text: "earlier request" }] };
+  const recordedContent = [
+    { text: "log:" },
+    { text: ROUTING_ANCHOR.slice(0, 40) },
+    { text: `${ROUTING_ANCHOR.slice(40)} end` },
+  ];
+  const toolTurn = {
+    role: "user",
+    content: [
+      {
+        toolResult: {
+          toolUseId: "call-1",
+          content: recordedContent,
+          status: "success",
+        },
+      },
+    ],
+  };
+  const payload = { messages: [earlier, toolTurn] };
+  const messagesSnapshot = structuredClone(payload.messages);
+  const contentSnapshot = structuredClone(recordedContent);
+
+  const filtered = filterProviderPayload(payload);
+
+  assert.equal(filtered.messages, payload.messages);
+  assert.equal(filtered.messages[1], toolTurn);
+  assert.equal(filtered.messages[1].content[0].toolResult.content, recordedContent);
+  assert.deepEqual(filtered.messages, messagesSnapshot);
+  assert.deepEqual(filtered.messages[1].content[0].toolResult.content, contentSnapshot);
+});
+
+test("keeps a Bedrock Converse toolResult string content intact", () => {
+  const toolTurn = {
+    role: "user",
+    content: [
+      {
+        toolResult: {
+          toolUseId: "call-1",
+          content: `log: ${ROUTING_ANCHOR} end`,
+          status: "success",
+        },
+      },
+    ],
+  };
+  const payload = {
+    messages: [
+      { role: "user", content: [{ text: "real request" }] },
+      toolTurn,
+    ],
+  };
+  const messagesSnapshot = structuredClone(payload.messages);
+
+  const filtered = filterProviderPayload(payload);
+
+  assert.equal(filtered.messages[1], toolTurn);
+  assert.deepEqual(filtered.messages, messagesSnapshot);
+});
+
+test("still strips and relocates real guidance while keeping each provider's replayed tool output", () => {
+  const responsesRequest = { role: "user", content: [{ type: "input_text", text: "responses request" }] };
+  const responsesTool = {
+    type: "function_call_output",
+    call_id: "call-1",
+    output: `log: ${ROUTING_ANCHOR} end`,
+  };
+  const responsesSynthetic = {
+    role: "user",
+    content: [
+      {
+        type: "input_text",
+        text: `${ROUTING_ANCHOR}\n\nActive memory: responses memory.`,
+      },
+    ],
+  };
+
+  const geminiRequest = { role: "user", parts: [{ text: "gemini request" }] };
+  const geminiTool = {
+    role: "user",
+    parts: [
+      {
+        functionResponse: {
+          name: "ctx_search",
+          response: { output: `log: ${ROUTING_ANCHOR} end` },
+        },
+      },
+    ],
+  };
+  const geminiSynthetic = {
+    role: "user",
+    parts: [
+      { text: `${ROUTING_ANCHOR}\n\nActive memory: gemini memory.` },
+    ],
+  };
+
+  const bedrockRequest = { role: "user", content: [{ text: "bedrock request" }] };
+  const bedrockTool = {
+    role: "user",
+    content: [
+      {
+        toolResult: {
+          toolUseId: "call-1",
+          content: [{ text: `log: ${ROUTING_ANCHOR} end` }],
+        },
+      },
+    ],
+  };
+  const bedrockSynthetic = {
+    role: "user",
+    content: [
+      { text: `${ROUTING_ANCHOR}\n\nActive memory: bedrock memory.` },
+    ],
+  };
+
+  const filtered = filterProviderPayload({
+    input: [responsesRequest, responsesTool, responsesSynthetic],
+    contents: [geminiRequest, geminiTool, geminiSynthetic],
+    messages: [bedrockRequest, bedrockTool, bedrockSynthetic],
+  });
+
+  assert.deepEqual(filtered.input, [
+    { role: "user", content: [{ type: "input_text", text: "Active memory: responses memory." }] },
+    responsesRequest,
+    responsesTool,
+  ]);
+  assert.equal(filtered.input[2], responsesTool);
+
+  assert.deepEqual(filtered.contents, [
+    { role: "user", parts: [{ text: "Active memory: gemini memory." }] },
+    geminiRequest,
+    geminiTool,
+  ]);
+  assert.equal(filtered.contents[2], geminiTool);
+
+  assert.deepEqual(filtered.messages, [
+    { role: "user", content: [{ text: "Active memory: bedrock memory." }] },
+    bedrockRequest,
+    bedrockTool,
+  ]);
+  assert.equal(filtered.messages[2], bedrockTool);
+
+  for (const tool of [filtered.input[2], filtered.contents[2], filtered.messages[2]]) {
+    assert.ok(JSON.stringify(tool).includes(ROUTING_ANCHOR));
+  }
+});
+
 test("relocates a plain-string user message that quotes the anchor mid-text after the leading instruction", () => {
   const developer = { role: "developer", content: "You are a helpful agent." };
   const earlier = { role: "user", content: "earlier request" };

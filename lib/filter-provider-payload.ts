@@ -16,13 +16,21 @@ const INSTRUCTION_ROLES = new Set(["system", "developer"]);
 const RECORDED_TOOL_PAYLOAD_KEYS = new Set(["arguments", "input"]);
 
 // The body of a replayed tool output is recorded history for the same reason,
-// so it passes through untouched too, whichever shape the provider serializes
-// it in: an OpenAI/Chat-style `tool` message (or the legacy `function` shape)
-// carries the output in `content`, and an Anthropic-style `tool_result` block
-// carries it in `content` or `text`, as a string or as an array of text parts.
+// so it passes through untouched too, whichever wire shape the provider
+// serializes it in: an OpenAI/Chat-style `tool` message (or the legacy
+// `function` shape) carries the output in `content`; an Anthropic-style
+// `tool_result` block carries it in `content` or `text`; an OpenAI Responses
+// `function_call_output` or `custom_tool_call_output` item carries it in
+// `output`; a Gemini `functionResponse` part carries it in its response; and a
+// Bedrock Converse `toolResult` block carries it in its content blocks. Each
+// payload can be a string or an array of parts.
 const RECORDED_TOOL_OUTPUT_ROLES = new Set(["tool", "function"]);
 const RECORDED_TOOL_OUTPUT_BLOCK_TYPES = new Set(["tool_result", "tool-result"]);
 const RECORDED_TOOL_OUTPUT_BLOCK_KEYS = new Set(["content", "text"]);
+const RECORDED_RESPONSES_OUTPUT_TYPES = new Set([
+  "function_call_output",
+  "custom_tool_call_output",
+]);
 
 function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -39,6 +47,22 @@ function isRecordedToolOutputBlock(value: JsonObject): boolean {
   );
 }
 
+function isRecordedResponsesOutput(value: JsonObject): boolean {
+  return (
+    typeof value.type === "string" &&
+    RECORDED_RESPONSES_OUTPUT_TYPES.has(value.type)
+  );
+}
+
+function isRecordedToolOutputEntry(value: JsonObject): boolean {
+  return (
+    isRecordedToolOutputBlock(value) ||
+    isRecordedResponsesOutput(value) ||
+    isObject(value.functionResponse) ||
+    isObject(value.toolResult)
+  );
+}
+
 // Whether `key`'s payload of `value` is a recorded tool payload the runtime
 // replays verbatim, so an anchor inside it is conversation data rather than the
 // injected guidance. Detection has to agree with stripping: reporting an anchor
@@ -49,7 +73,13 @@ function isRecordedToolPayload(value: JsonObject, key: string): boolean {
   if (key === "content" && typeof value.role === "string") {
     return RECORDED_TOOL_OUTPUT_ROLES.has(value.role);
   }
-  return isRecordedToolOutputBlock(value) && RECORDED_TOOL_OUTPUT_BLOCK_KEYS.has(key);
+  if (key === "output" && isRecordedResponsesOutput(value)) return true;
+  if (isRecordedToolOutputBlock(value) && RECORDED_TOOL_OUTPUT_BLOCK_KEYS.has(key)) {
+    return true;
+  }
+  if (key === "functionResponse" && isObject(value.functionResponse)) return true;
+  if (key === "toolResult" && isObject(value.toolResult)) return true;
+  return false;
 }
 
 // Splitting text at a part boundary is a client-side formatting choice rather
@@ -62,7 +92,7 @@ function partText(entry: unknown): string | undefined {
   if (!isObject(entry)) return undefined;
   // A recorded tool result's payload is copied through untouched, so it ends a
   // run instead of contributing text a split anchor could be cut out of.
-  if (isRecordedToolOutputBlock(entry)) return undefined;
+  if (isRecordedToolOutputEntry(entry)) return undefined;
   if (typeof entry.text === "string") return entry.text;
   if (entry.type === "text" && typeof entry.content === "string") {
     return entry.content;

@@ -49,8 +49,11 @@ user: [routing guidance]           | user: Which one is my favorite?
   payloads the runtime replays verbatim, which therefore pass through unchanged:
   a message's recorded tool-call `arguments`, a tool-result block's `input`, the
   `content` of a replayed tool output message (role `tool`, or the legacy
-  `function` shape), and a `tool_result` or `tool-result` block's own `content`
-  or `text`, whether that payload is a string or an array of text parts.
+  `function` shape), a `tool_result` or `tool-result` block's own `content` or
+  `text`, a Responses `function_call_output` or `custom_tool_call_output` item's
+  `output`, a Gemini `functionResponse` part's recorded response, and a Bedrock
+  Converse `toolResult` block's recorded content, whether that payload is a
+  string or an array of parts.
 - Removes the anchor when a client split it across adjacent text parts of one
   message, keeping the text around it in place; only a contiguous run of text
   parts counts, so a non-text part such as an image or a recorded tool result
