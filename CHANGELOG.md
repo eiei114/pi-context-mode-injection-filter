@@ -1,10 +1,26 @@
 # Changelog
 
-## [0.1.24] - Unreleased
+## [0.1.26] - 2026-12-29
+
+### Changed
+
+- Dependabot: build(deps-dev): bump typescript from 7.0.2 to 7.1.2 (#81).
 
 ### Fixed
 
 - Leave a replayed tool output intact when it quotes the routing anchor: the `content` of a `tool` message (or the legacy `function` shape) and the `content` or `text` of a `tool_result` or `tool-result` block, string or array of text parts, now pass through unchanged instead of being edited or dropping the message, and an anchor that appears only inside one of those payloads no longer marks the message as injected.
+
+## [0.1.25] - 2026-12-22
+
+### Changed
+
+- Dependabot: build(deps-dev): bump @types/node from 26.6.11 to 26.6.12 (#80).
+
+## [0.1.24] - Unreleased
+
+### Changed
+
+- Pin development and smoke verification to Pi SDK 1.10.0 (all four `@earendil-works/pi-*` packages together) while preserving the published wildcard peer range.
 
 ## [0.1.23] - Unreleased
 
